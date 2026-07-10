@@ -124,6 +124,12 @@ function App() {
     event.preventDefault();
     setLoading(true);
     setMessage("");
+    // Client-side validation: ensure password meets backend minimum length
+    if (!authForm.password || authForm.password.length < 8) {
+      setMessage("Password must be at least 8 characters long.");
+      setLoading(false);
+      return;
+    }
     try {
       const body =
         authMode === "register"
@@ -324,6 +330,30 @@ function App() {
                 <Target size={18} />
                 Preview
               </button>
+              <label className="secondary file-upload">
+                Upload
+                <input
+                  type="file"
+                  accept=".pdf,.txt"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    const body = new FormData();
+                    body.append('file', f);
+                    setLoading(true);
+                    try {
+                      const res = await fetch(`${API_URL}/resumes/upload`, { method: 'POST', body });
+                      const json = await res.json();
+                      setActiveResume({ id: 0, title: f.name, content: '', created_at: new Date().toISOString(), feedback: json.feedback });
+                      setMessage('Uploaded and previewed file.');
+                    } catch (err) {
+                      setMessage('Upload failed');
+                    } finally {
+                      setLoading(false);
+                    }
+                  }}
+                />
+              </label>
               <button className="primary" disabled={loading}>
                 <Send size={18} />
                 Analyze resume

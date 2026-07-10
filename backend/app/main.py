@@ -5,6 +5,7 @@ from app.config import settings
 from app.database import Base, engine
 from app.routes_auth import router as auth_router
 from app.routes_resumes import router as resumes_router
+from app.extra_routes import router as extra_router
 
 Base.metadata.create_all(bind=engine)
 
@@ -20,6 +21,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(resumes_router)
+app.include_router(extra_router)
 
 
 @app.get("/health")
