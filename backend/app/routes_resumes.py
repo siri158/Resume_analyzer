@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
@@ -9,6 +10,7 @@ from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import Feedback, Resume, User
 from app.schemas import FeedbackRead, ResumeAnalyzeRequest, ResumeRead
+from app.schemas import FeedbackRead
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
 
@@ -19,6 +21,7 @@ def _feedback_to_read(feedback: Feedback) -> FeedbackRead:
         score=feedback.score,
         strengths=json.loads(feedback.strengths),
         suggestions=json.loads(feedback.suggestions),
+        examples=json.loads(getattr(feedback, 'examples', '[]')) if hasattr(feedback, 'examples') else [],
         created_at=feedback.created_at,
     )
 
@@ -44,17 +47,61 @@ def analyze_and_save_resume(
     db.add(resume)
     db.flush()
 
+    # Generate examples to persist
+    try:
+        from app.analyzer import _generate_examples
+
+        examples = _generate_examples(analysis.get("suggestions", []), payload.content)
+    except Exception:
+        examples = []
+
     feedback = Feedback(
         score=int(analysis["score"]),
         strengths=json.dumps(analysis["strengths"]),
         suggestions=json.dumps(analysis["suggestions"]),
+        examples=json.dumps(examples),
         user_id=current_user.id,
         resume_id=resume.id,
     )
     db.add(feedback)
     db.commit()
     db.refresh(resume)
-    return _resume_to_read(resume)
+    # Generate examples for the frontend to display (not persisted)
+    try:
+        from app.analyzer import _generate_examples
+
+        examples = _generate_examples(analysis.get("suggestions", []), payload.content)
+    except Exception:
+        examples = []
+
+    # Build response object but include examples in the FeedbackRead
+    feedback_read = _feedback_to_read(resume.feedback)
+    feedback_read.examples = examples
+    read = _resume_to_read(resume)
+    read.feedback = feedback_read
+    return read
+
+
+
+@router.post("/preview", response_model=FeedbackRead, status_code=200)
+def analyze_preview(payload: ResumeAnalyzeRequest) -> FeedbackRead:
+    """Analyze resume content without saving; useful for previewing suggestions."""
+    analysis = analyze_resume(payload.content, payload.target_role, payload.job_description)
+    try:
+        from app.analyzer import _generate_examples
+
+        examples = _generate_examples(analysis.get("suggestions", []), payload.content)
+    except Exception:
+        examples = []
+
+    return FeedbackRead(
+        id=0,
+        score=int(analysis["score"]),
+        strengths=analysis.get("strengths", []),
+        suggestions=analysis.get("suggestions", []),
+        examples=examples,
+        created_at=datetime.utcnow(),
+    )
 
 
 @router.get("", response_model=list[ResumeRead])

@@ -34,6 +34,7 @@ type Feedback = {
   score: number;
   strengths: string[];
   suggestions: string[];
+  examples?: string[];
   created_at: string;
 };
 
@@ -169,6 +170,36 @@ function App() {
     }
   }
 
+  async function handlePreview(event?: FormEvent) {
+    if (event) event.preventDefault();
+    setLoading(true);
+    setMessage("");
+    try {
+      const feedback = await request<Feedback>("/resumes/preview", {
+        method: "POST",
+        body: JSON.stringify({
+          title,
+          content,
+          target_role: targetRole || null,
+          job_description: jobDescription || null,
+        }),
+      });
+      const previewResume: Resume = {
+        id: 0,
+        title,
+        content,
+        created_at: new Date().toISOString(),
+        feedback,
+      };
+      setActiveResume(previewResume);
+      setMessage("Preview generated (not saved).");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not generate preview");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function deleteResume(resume: Resume) {
     setLoading(true);
     setMessage("");
@@ -289,6 +320,10 @@ function App() {
                 <ClipboardList size={18} />
                 Load sample
               </button>
+              <button className="secondary" disabled={loading} onClick={(e) => void handlePreview(e)}>
+                <Target size={18} />
+                Preview
+              </button>
               <button className="primary" disabled={loading}>
                 <Send size={18} />
                 Analyze resume
@@ -390,6 +425,16 @@ function FeedbackView({ feedback }: { feedback: Feedback }) {
           <li key={item}>{item}</li>
         ))}
       </ul>
+      {feedback.examples && feedback.examples.length ? (
+        <>
+          <h3>Example rewrites</h3>
+          <ul>
+            {feedback.examples.map((ex) => (
+              <li key={ex}>{ex}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
     </div>
   );
 }

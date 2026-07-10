@@ -30,6 +30,26 @@ def _tokenize(text: str) -> list[str]:
     return re.findall(r"[a-zA-Z][a-zA-Z+#.]{2,}", text.lower())
 
 
+def _has_contact(text: str) -> bool:
+    email = re.search(r"\b[\w.\-+]+@[\w.\-]+\.[a-zA-Z]{2,}\b", text)
+    phone = re.search(r"\b\d{3}[-.\s]?\d{3}[-.\s]?\d{4}\b", text)
+    return bool(email or phone)
+
+
+def _detect_gpa(text: str) -> float | None:
+    m = re.search(r"\b(gpa)[:\s]*([0-4](?:\.\d{1,2})?)\b", text)
+    if m:
+        try:
+            return float(m.group(2))
+        except Exception:
+            return None
+    return None
+
+
+def _count_bullets(text: str) -> int:
+    return len(re.findall(r"^\s*[-*\u2022]|^\s*\d+\.", text, flags=re.MULTILINE))
+
+
 def _important_terms(text: str) -> list[str]:
     ignored = {
         "and",
@@ -125,6 +145,57 @@ def analyze_resume(content: str, target_role: str | None = None, job_description
         if missing_terms:
             suggestions.append(f"Consider weaving in job-description terms you can honestly support: {', '.join(missing_terms[:6])}.")
 
+    # Contact info check
+    if _has_contact(content):
+        score += 6
+        strengths.append("Contact info present (email or phone). Make it easy to reach you.")
+    else:
+        suggestions.append("Add a professional email and phone number near the top of your resume.")
+
+    # GPA guidance for students
+    gpa = _detect_gpa(text)
+    if gpa is not None:
+        if gpa >= 3.5:
+            score += 5
+            strengths.append(f"Strong GPA ({gpa}) listed — this helps for early-career roles.")
+        else:
+            suggestions.append("If your GPA is below 3.5, consider emphasizing relevant coursework, projects, or skills instead of the GPA.")
+
+    # Bullet point usage
+    bullets = _count_bullets(content)
+    if bullets >= 3:
+        score += 5
+        strengths.append("Good use of bullet points for achievements and responsibilities.")
+    else:
+        suggestions.append("Use 3–6 concise bullet points per experience or project focused on outcomes and tools used.")
+
+    # Skills section density
+    skills_count = 0
+    m = re.search(r"skills[:\n\r]+([\s\S]{0,300})", text)
+    if m:
+        entries = [s.strip() for s in re.split(r"[;,\n]\s*", m.group(1)) if s.strip()]
+        skills_count = len(entries)
+    if skills_count >= 5:
+        score += 4
+        strengths.append(f"Skills section lists {skills_count} items — recruiters can quickly scan your tooling.")
+    elif skills_count > 0:
+        suggestions.append("Expand your `Skills` section with a short, comma-separated list of relevant tools and languages.")
+
+    # Project links and portfolios
+    if re.search(r"github\.com|portfolio|dribbble|behance|figma", text):
+        score += 4
+        strengths.append("Project links or portfolio references included — great for demonstrating work.")
+    else:
+        suggestions.append("Link to your GitHub, portfolio, or deployed projects so reviewers can see your work.")
+
+    # ATS and formatting tips
+    if "objective" in text and "summary" not in text:
+        suggestions.append("Replace a generic objective with a focused 2-3 line profile summary.")
+    # Encourage quantification
+    has_metrics = bool(re.search(r"\b\d+(\.\d+)?%?\b", content))
+    if not has_metrics:
+        suggestions.append("When possible, quantify impact (e.g., reduced load time by 30%, increased engagement by 2x).")
+
     if not suggestions:
         suggestions.append("Tailor keywords and project order for each role before applying.")
 
@@ -137,4 +208,51 @@ def analyze_resume(content: str, target_role: str | None = None, job_description
         "score": max(0, min(score, 100)),
         "strengths": strengths or ["Your resume has a usable foundation for review."],
         "suggestions": suggestions,
+        "examples": [],
     }
+
+
+def _generate_examples(suggestions: list[str], content: str) -> list[str]:
+    examples: list[str] = []
+    # Derive a few contextual snippets from the content to make examples specific
+    # Pull first project lines and skills list if present
+    proj_match = re.search(r"projects[\s\S]{0,300}", content.lower())
+    skills_match = re.search(r"skills[:\n\r]+([\s\S]{0,200})", content.lower())
+    first_project = None
+    if proj_match:
+        lines = proj_match.group(0).splitlines()
+        for ln in lines[1:6]:
+            ln = ln.strip()
+            if ln:
+                first_project = ln
+                break
+    skills_list = []
+    if skills_match:
+        skills_list = [s.strip() for s in re.split(r"[;,\n]", skills_match.group(1)) if s.strip()][:6]
+
+    for s in suggestions[:6]:
+        low = s.lower()
+        if "action verb" in low or "start more bullets" in low:
+            if first_project:
+                examples.append(f"• {first_project.split('. ')[0]}. (Start with an action verb, e.g. 'Built' or 'Improved')")
+            else:
+                examples.append("• Built a feature that improved X by Y% using Python and SQL.")
+        elif "quantif" in low or "numbers" in low or "measure" in low:
+            examples.append("• Improved page load time by 30% by optimizing image delivery and caching.")
+        elif "skills" in low:
+            if skills_list:
+                examples.append("Skills: " + ", ".join(skills_list))
+            else:
+                examples.append("Skills: Python, React, SQL, Git, REST APIs")
+        elif "portfolio" in low or "github" in low:
+            examples.append("Add a project link: https://github.com/yourname/your-project (include short README and demo)")
+        elif "gpa" in low:
+            examples.append("GPA: 3.8/4.0 — include only if >= 3.5, otherwise emphasize relevant coursework and projects.")
+        elif "keywords" in low or "role-relevant" in low or "add more" in low:
+            if skills_list:
+                examples.append(f"Weave keywords into bullets, e.g. 'Built REST APIs using {skills_list[0]} and {skills_list[1]}'")
+            else:
+                examples.append("Weave role keywords into bullets where truthful, e.g. 'Built backend services using Python and SQL.'")
+        else:
+            examples.append(s)
+    return examples

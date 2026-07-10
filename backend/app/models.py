@@ -1,9 +1,10 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func, JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.database import engine
 
 
 class User(Base):
@@ -39,6 +40,12 @@ class Feedback(Base):
     score: Mapped[int] = mapped_column(Integer, nullable=False)
     strengths: Mapped[str] = mapped_column(Text, nullable=False)
     suggestions: Mapped[str] = mapped_column(Text, nullable=False)
+    # Prefer a JSON column when the DB supports it (Postgres). SQLite will use
+    # a textual column but we still read/write JSON via SQLAlchemy.
+    if engine.dialect.name == "postgresql":
+        examples: Mapped[dict] = mapped_column(JSON, nullable=True)
+    else:
+        examples: Mapped[str] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     resume_id: Mapped[int] = mapped_column(ForeignKey("resumes.id"), nullable=False, unique=True, index=True)

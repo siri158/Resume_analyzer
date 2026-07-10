@@ -41,6 +41,7 @@ class FeedbackRead(BaseModel):
     score: int
     strengths: list[str]
     suggestions: list[str]
+    examples: list[str] = []
     created_at: datetime
 
 

@@ -44,3 +44,41 @@ The app runs at `http://localhost:5173`.
 - `POST /auth/login` signs in and returns a JWT.
 - `POST /resumes/analyze` analyzes and saves a resume for the signed-in student.
 - `GET /resumes` returns the signed-in student's resume analysis history.
+ - `POST /resumes/preview` analyzes resume content and returns feedback without saving (useful for drafts).
+
+Run a quick self-check for the analyzer without installing test dependencies:
+
+```bash
+python backend/run_tests.py
+```
+
+Or run pytest (optional):
+
+```bash
+cd backend
+pytest -q
+```
+
+Database migration (add `examples` column to existing DB):
+
+```bash
+cd backend
+python run_migrations.py
+```
+
+End-to-end tests using Playwright (optional):
+
+1. Install Playwright and browsers:
+
+```bash
+cd frontend
+npm install
+npx playwright install
+```
+
+2. Run E2E tests (ensure backend and frontend dev servers are running):
+
+```bash
+cd frontend
+npm run test:e2e
+```
