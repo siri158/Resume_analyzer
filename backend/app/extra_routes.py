@@ -1,24 +1,32 @@
-from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException
 from typing import List
-import zipfile
 import io
+import zipfile
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
+from sqlalchemy.orm import Session
 
 from app.analyzer import analyze_resume
+from app.database import SessionLocal, get_db
+from app.dependencies import get_current_user
 from app.extractor import extract_text_from_upload
-from app.database import SessionLocal
-from app.models import Feedback, Resume
+from app.models import Feedback, Resume, User
 
 router = APIRouter()
 
 
 @router.post("/resumes/upload")
-async def upload_resume(file: UploadFile = File(...)):
+async def upload_resume(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Upload a single resume (PDF or TXT) and receive immediate analysis."""
     text = extract_text_from_upload(file)
-    if not text:
-        raise HTTPException(status_code=400, detail="Could not extract text from the uploaded file.")
-    fb = analyze_resume(text)
-    return {"feedback": fb}
+    if not text or len(text.split()) < 20:
+        raise HTTPException(status_code=400, detail="Could not extract enough text from the uploaded file.")
+
+    feedback = analyze_resume(text)
+    return {"feedback": feedback}
 
 
 @router.post("/resumes/bulk")
@@ -69,7 +77,7 @@ def export_resume_markdown(resume_id: int):
 @router.post("/resumes/async_analyze")
 async def async_analyze(background_tasks: BackgroundTasks, title: str, file: UploadFile = File(...)):
     """Enqueue a background analysis task (uses FastAPI BackgroundTasks as a fallback).
-    Returns a simple task token."
+    Returns a simple task token."""
     text = extract_text_from_upload(file)
     if not text:
         raise HTTPException(status_code=400, detail="Could not extract text from file")

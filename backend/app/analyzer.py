@@ -25,6 +25,15 @@ ROLE_KEYWORDS = {
     "marketing": {"campaign", "seo", "content", "analytics", "brand", "conversion", "social", "email"},
 }
 
+# Role -> recommended skills for feature 11
+ROLE_SKILLS = {
+    "data analyst": ["Excel", "Power BI", "SQL", "Tableau", "Python"],
+    "data scientist": ["Python", "R", "Pandas", "scikit-learn", "SQL"],
+    "ml engineer": ["TensorFlow", "PyTorch", "Docker", "AWS", "Kubernetes"],
+    "software engineer": ["Python", "Java", "Git", "SQL", "Docker"],
+    "frontend developer": ["JavaScript", "React", "CSS", "TypeScript", "Vite"],
+}
+
 
 def _tokenize(text: str) -> list[str]:
     return re.findall(r"[a-zA-Z][a-zA-Z+#.]{2,}", text.lower())
@@ -204,11 +213,23 @@ def analyze_resume(content: str, target_role: str | None = None, job_description
     elif word_count < 300:
         score = min(score, 82)
 
+    # Recommended skills based on selected role (feature 11)
+    recommended_skills: list[str] = []
+    if target_role:
+        key = target_role.strip().lower()
+        if key in ROLE_SKILLS:
+            recommended_skills = ROLE_SKILLS[key]
+
+    # Generate interview questions (feature 13)
+    interview_questions = _generate_interview_questions(content, target_role)
+
     return {
         "score": max(0, min(score, 100)),
         "strengths": strengths or ["Your resume has a usable foundation for review."],
         "suggestions": suggestions,
         "examples": [],
+        "recommended_skills": recommended_skills,
+        "interview_questions": interview_questions,
     }
 
 
@@ -256,3 +277,41 @@ def _generate_examples(suggestions: list[str], content: str) -> list[str]:
         else:
             examples.append(s)
     return examples
+
+
+def _generate_interview_questions(content: str, target_role: str | None) -> list[str]:
+    """Generate a short list of interview questions based on resume content and role."""
+    questions: list[str] = []
+    # Basic project and design questions
+    questions.append("Explain your Resume Analyzer project.")
+    questions.append("Why did you choose the technologies used in your projects?")
+
+    # Role-specific questions
+    role = (target_role or "").strip().lower()
+    if "data analyst" in role or "data" in role:
+        questions += [
+            "Describe a data analysis project you led and the tools you used.",
+            "How do you validate the quality of your data and findings?",
+        ]
+    elif "ml" in role or "machine" in role:
+        questions += [
+            "Explain how you would productionize a machine learning model.",
+            "Describe the difference between training and serving inference at scale.",
+        ]
+    elif "front" in role or "frontend" in role:
+        questions += [
+            "How do you ensure accessibility in your front-end work?",
+            "Explain a challenging UI you implemented and the trade-offs you made.",
+        ]
+    else:
+        questions += [
+            "Explain a technical challenge you solved in a project.",
+            "How do you test and deploy your code in a team setting?",
+        ]
+
+    # Add a conceptual question if resume mentions ML or NLP keywords
+    if re.search(r"tf-idf|cosine similarity|vector|embedding|nlp|machine learning", content, re.I):
+        questions.append("Explain TF-IDF and cosine similarity and when you'd use them.")
+
+    # Limit to 7 questions
+    return questions[:7]

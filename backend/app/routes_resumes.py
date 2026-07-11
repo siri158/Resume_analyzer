@@ -1,4 +1,5 @@
 import json
+from io import BytesIO
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -11,6 +12,8 @@ from app.dependencies import get_current_user
 from app.models import Feedback, Resume, User
 from app.schemas import FeedbackRead, ResumeAnalyzeRequest, ResumeRead
 from app.schemas import FeedbackRead
+from app.generator import generate_resume_pdf
+from fastapi.responses import StreamingResponse
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
 
@@ -128,3 +131,14 @@ def delete_resume(
     db.delete(resume)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+
+@router.post("/generate", responses={200: {"content": {"application/pdf": {}}}})
+def generate_resume(
+    payload: ResumeAnalyzeRequest,
+    format: str = "ats",
+) -> StreamingResponse:
+    """Generate a polished resume PDF in the requested format (ats, modern, minimal)."""
+    pdf_bytes = generate_resume_pdf(payload.title, payload.content, format)
+    return StreamingResponse(BytesIO(pdf_bytes), media_type="application/pdf")

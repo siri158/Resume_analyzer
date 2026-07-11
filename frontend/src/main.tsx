@@ -306,7 +306,13 @@ function App() {
               </label>
               <label>
                 Target role
-                <input value={targetRole} onChange={(event) => setTargetRole(event.target.value)} placeholder="Data Analyst Intern" />
+                <select value={targetRole} onChange={(event) => setTargetRole(event.target.value)}>
+                  <option>Software Engineer Intern</option>
+                  <option>Data Analyst</option>
+                  <option>Data Scientist</option>
+                  <option>ML Engineer</option>
+                  <option>Frontend Developer</option>
+                </select>
               </label>
             </div>
 
@@ -342,12 +348,19 @@ function App() {
                     body.append('file', f);
                     setLoading(true);
                     try {
-                      const res = await fetch(`${API_URL}/resumes/upload`, { method: 'POST', body });
-                      const json = await res.json();
+                      const res = await fetch(`${API_URL}/resumes/upload`, {
+                        method: 'POST',
+                        body,
+                        headers: token ? { Authorization: `Bearer ${token}` } : {},
+                      });
+                      const json = await res.json().catch(() => ({}));
+                      if (!res.ok) {
+                        throw new Error(json.detail ?? 'Upload failed');
+                      }
                       setActiveResume({ id: 0, title: f.name, content: '', created_at: new Date().toISOString(), feedback: json.feedback });
                       setMessage('Uploaded and previewed file.');
                     } catch (err) {
-                      setMessage('Upload failed');
+                      setMessage(err instanceof Error ? err.message : 'Upload failed');
                     } finally {
                       setLoading(false);
                     }
@@ -358,6 +371,44 @@ function App() {
                 <Send size={18} />
                 Analyze resume
               </button>
+                <div style={{ display: 'inline-block', marginLeft: 8 }}>
+                  <label className="secondary" style={{ cursor: 'pointer' }}>
+                    Generate
+                    <select onChange={async (e) => {
+                      const kind = e.target.value;
+                      if (!kind) return;
+                      setLoading(true);
+                      try {
+                        const res = await fetch(`${API_URL}/resumes/generate?format=${kind}`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+                          body: JSON.stringify({ title, content, target_role: targetRole, job_description: jobDescription }),
+                        });
+                        if (!res.ok) throw new Error('Could not generate PDF');
+                        const blob = await res.blob();
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `${title || 'resume'}-${kind}.pdf`;
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                        URL.revokeObjectURL(url);
+                      } catch (err) {
+                        setMessage(err instanceof Error ? err.message : 'Generate failed');
+                      } finally {
+                        setLoading(false);
+                      }
+                      // reset select to default
+                      (e.target as HTMLSelectElement).value = '';
+                    }}>
+                      <option value="">Download PDF</option>
+                      <option value="ats">ATS-friendly</option>
+                      <option value="modern">Modern</option>
+                      <option value="minimal">Minimal</option>
+                    </select>
+                  </label>
+                </div>
             </div>
 
             <div className="signal-grid">
